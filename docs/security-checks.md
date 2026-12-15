@@ -10,7 +10,7 @@
 | 코드 정적 분석 | Semgrep (python, java, javascript, secrets 규칙) | 저장소 전체 | 실패시키지 않고 Security 탭에 올린 뒤 확인 |
 | SBOM | Trivy (CycloneDX) | 소스 잠금 파일, 컨테이너 이미지 | - (실행마다 결과물로 보관) |
 
-Dependabot은 uv, Gradle, GitHub Actions, Docker 베이스 이미지의 업데이트 PR을 매주 연다. 워크플로에 쓰는 외부 Action은 태그가 바뀌어도 영향을 받지 않도록 커밋 SHA로 고정했다.
+Dependabot은 uv, Gradle, GitHub Actions, Docker 베이스 이미지 업데이트를 생태계별 PR 하나로 묶어 매주 연다. 메이저 버전과 Python 런타임 버전은 호환성을 직접 확인하고 올리기 위해 자동 PR에서 뺐다. 처음 켰을 때 PR 14개가 한꺼번에 열려 검토가 어려웠고, Python 3.15 이미지 PR은 테스트가 실패해서 이렇게 정했다. 워크플로에 쓰는 외부 Action은 태그가 바뀌어도 영향을 받지 않도록 커밋 SHA로 고정했다.
 
 ## 결과를 다루는 방법
 
@@ -21,6 +21,7 @@ Dependabot은 uv, Gradle, GitHub Actions, Docker 베이스 이미지의 업데�
 ## 알려진 한계
 
 - PyTorch CPU 빌드(`torch==…+cpu`)는 PyPI에 없어 pip-audit이 건너뛴다. 같은 버전의 macOS용 `torch`가 PyPI 기준으로 검사되고, 컨테이너 이미지 검사에서 한 번 더 확인된다.
+- 컨테이너 이미지는 빌드할 때 Debian 보안 업데이트를 반영하므로, 같은 코드라도 빌드 시점에 따라 OS 패키지 버전이 다를 수 있다. 주간 검사로 새 취약점을 다시 확인한다.
 - Semgrep은 패턴 기반이라 데이터가 여러 함수를 거쳐 흐르는 취약점은 놓칠 수 있다. 검색어·문서 경로처럼 외부 입력이 닿는 곳은 테스트로 따로 막는다.
 
 ## 조치 기록
@@ -31,5 +32,8 @@ Dependabot은 uv, Gradle, GitHub Actions, Docker 베이스 이미지의 업데�
 | 2026-12-15 | `certifi` 2026.7.22 (httpx 하위) | 중간 인증서 개인키가 유출된 `emSign ECC Root CA - G3` 루트가 번들에 포함 (PYSEC-2026-4320) | 2026.11.20으로 갱신 |
 | 2026-12-15 | `filelock` 3.32.4 (torch, huggingface-hub 하위) | 여러 계정이 잠금 디렉터리를 공유할 때 잠금이 깨지거나 다른 파일을 덮어쓰는 취약점 39건. 이 프로젝트는 단일 사용자 로컬 실행이라 실제 노출은 낮지만 그대로 두지 않음 | 4.6.1로 갱신 |
 | 2026-12-15 | `setuptools` 84.0.0 (torch 하위) | Windows에서 wheel 메타데이터로 설치 경로 밖에 파일을 만들 수 있는 취약점 (GHSA-xmj3-9gf7-h52w) | 84.2.1로 갱신 |
+| 2026-12-15 | `tomcat-embed-core` 11.0.24 (Spring Boot 4.1.1 관리 버전) | 접근 제어·인증 우회 CRITICAL 4건 (CVE-2026-65182, 65637, 65905, 68525) | Spring Boot 4.2.0으로 올려 관리 버전 갱신, Spring 테스트 통과 확인 |
+| 2026-12-15 | `jackson-core`·`jackson-databind` 3.1.5 (Spring Boot 4.1.1 관리 버전) | 입력 파싱 중 서비스 거부 HIGH 5건 (CVE-2026-89407, 89425, 68497, 91776, 91777) | 위와 같이 Spring Boot 4.2.0으로 갱신 |
+| 2026-12-15 | 컨테이너 OS 패키지 (`python:3.12-slim-bookworm`, Debian 12) | util-linux mount TOCTOU, glibc 권한 상승, linux-pam 경로 조작, zlib 힙 오버플로, zstd 정보 노출 등 HIGH 16건. 모두 Debian 수정 패키지가 나와 있었음 | 이미지 빌드 단계에 `apt-get upgrade` 추가 |
 
-갱신 후 `pip-audit` 재검사 결과 알려진 취약점은 0건이었고, Python 테스트 결과는 갱신 전과 같았다.
+Python 의존성은 갱신 후 `pip-audit` 재검사에서 알려진 취약점이 0건이었다. Java 의존성과 컨테이너 이미지는 조치 후 `security` 워크플로의 Trivy 검사를 다시 통과한 것으로 확인했다.
