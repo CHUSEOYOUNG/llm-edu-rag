@@ -58,7 +58,7 @@ jobs:
         run: ./gradlew --no-daemon --quiet --init-script ../.github/gradle/lock-all.gradle dependencies --write-locks > /dev/null
 
       - name: Generate CycloneDX SBOM
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -66,7 +66,7 @@ jobs:
           output: sbom-source.cdx.json
 
       - name: Scan Java and Python lockfiles
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           skip-setup-trivy: true
           scan-type: fs
@@ -96,7 +96,7 @@ jobs:
         run: docker build --tag llm-edu-rag:scan .
 
       - name: Generate image SBOM
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
           image-ref: llm-edu-rag:scan
@@ -105,7 +105,7 @@ jobs:
 
       # 고칠 수 있는 버전이 나온 HIGH·CRITICAL 취약점만 실패로 본다.
       - name: Scan image
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           skip-setup-trivy: true
           scan-type: image
