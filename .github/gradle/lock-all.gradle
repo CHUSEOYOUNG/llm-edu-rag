@@ -1,0 +1,6 @@
+// 보안 검사용: 모든 구성의 해석 결과를 gradle.lockfile로 남겨 Trivy가 읽을 수 있게 한다.
+allprojects {
+    dependencyLocking {
+        lockAllConfigurations()
+    }
+}

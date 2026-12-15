@@ -1,0 +1,151 @@
+name: security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # 코드가 그대로여도 새로 공개된 취약점을 잡도록 매주 월요일 09:00(KST)에 다시 검사한다.
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python-dependencies:
+    name: Python 의존성 취약점
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+
+      - name: Export locked dependencies
+        run: uv export --locked --all-groups --format requirements-txt --no-hashes --output-file requirements.lock.txt
+
+      # 잠금 파일에 고정된 버전 그대로 PyPI 취약점 DB와 대조한다. 취약 버전이 있으면 실패한다.
+      - name: Audit with pip-audit
+        run: >-
+          uvx --from pip-audit==2.10.1 pip-audit
+          --requirement requirements.lock.txt --no-deps --disable-pip
+          --vulnerability-service pypi --desc on
+
+  java-dependencies-and-sbom:
+    name: Java 의존성 취약점 · SBOM
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            backend/*.gradle
+            backend/gradle/wrapper/gradle-wrapper.properties
+
+      # Gradle은 실제로 쓰는 버전을 파일로 남기지 않아서, 검사 직전에 해석 결과를 잠금 파일로 쓴다.
+      - name: Resolve Gradle dependencies to a lockfile
+        working-directory: backend
+        run: ./gradlew --no-daemon --quiet --init-script ../.github/gradle/lock-all.gradle dependencies --write-locks > /dev/null
+
+      - name: Generate CycloneDX SBOM
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: cyclonedx
+          output: sbom-source.cdx.json
+
+      - name: Scan Java and Python lockfiles
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          skip-setup-trivy: true
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Upload SBOM
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-source
+          path: sbom-source.cdx.json
+          if-no-files-found: ignore
+
+  container-image:
+    name: 컨테이너 이미지 취약점 · SBOM
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Build CPU runtime image
+        run: docker build --tag llm-edu-rag:scan .
+
+      - name: Generate image SBOM
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: llm-edu-rag:scan
+          format: cyclonedx
+          output: sbom-image.cdx.json
+
+      # 고칠 수 있는 버전이 나온 HIGH·CRITICAL 취약점만 실패로 본다.
+      - name: Scan image
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          skip-setup-trivy: true
+          scan-type: image
+          image-ref: llm-edu-rag:scan
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Upload image SBOM
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-image
+          path: sbom-image.cdx.json
+          if-no-files-found: ignore
+
+  code-scan:
+    name: 정적 분석 (Semgrep)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+
+      # 결과는 GitHub Security 탭에 올리고, 오탐 여부를 확인한 뒤 조치한다.
+      - name: Run Semgrep
+        run: >-
+          uvx --from semgrep==1.189.0 semgrep scan
+          --config p/python --config p/java --config p/javascript --config p/secrets
+          --metrics off --sarif --output semgrep.sarif
+
+      - name: Upload results to code scanning
+        if: always()
+        uses: github/codeql-action/upload-sarif@faf3e3d1797bc5b1e86869552ce4a683cbc8d678 # v4.39.7
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep

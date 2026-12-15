@@ -1,6 +1,7 @@
 # llm-edu-rag
 
 [![tests](https://github.com/CHUSEOYOUNG/llm-edu-rag/actions/workflows/tests.yml/badge.svg)](https://github.com/CHUSEOYOUNG/llm-edu-rag/actions/workflows/tests.yml)
+[![security](https://github.com/CHUSEOYOUNG/llm-edu-rag/actions/workflows/security.yml/badge.svg)](https://github.com/CHUSEOYOUNG/llm-edu-rag/actions/workflows/security.yml)
 
 학교생활기록부 기재요령과 교육과정 PDF에서 질문에 맞는 내용을 찾고, 출처가 확인된 답변을 만드는 프로젝트다.
 
@@ -100,6 +101,7 @@ q011은 정답 표를 1위로 찾고도 2년 기준 값을 연간 값으로 표�
 | 저장소 | PostgreSQL, Qdrant 로컬 모드 비교 |
 | 에이전트 연동 | MCP Python SDK, stdio·Streamable HTTP |
 | 실행·검증 | uv, Docker Compose, GitHub Actions, unittest |
+| 보안 점검 | pip-audit, Trivy(의존성·이미지·SBOM), Semgrep, Dependabot |
 
 Spring Boot는 검색 기록과 애플리케이션 요청을 맡고, 임베딩 검색과 Ollama 호출은 FastAPI가 처리한다. Python 모델 코드를 Java에서 다시 구현하지 않고 애플리케이션 영역과 모델 서빙 영역을 분리했다.
 
@@ -252,6 +254,8 @@ uv run python eval/validate_gold_v2.py
 ```
 
 현재 Python 테스트는 175개, 화면 JavaScript 테스트는 12개다. GitHub Actions에서는 Python·JavaScript·Spring 테스트와 CPU용 Docker 이미지 빌드를 확인한다.
+
+별도 `security` 워크플로는 Python·Java 의존성과 컨테이너 이미지의 알려진 취약점, SBOM 생성, Semgrep 정적 분석을 확인한다. 실패 기준과 조치 기록은 [보안 점검](docs/security-checks.md)에 정리했다.
 
 ## 폴더 구성
 
