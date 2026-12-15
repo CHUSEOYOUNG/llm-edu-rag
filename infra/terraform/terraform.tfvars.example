@@ -1,0 +1,4 @@
+project_id           = "llm-edu-rag-123456"
+image_digest         = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+github_repository_id = "1314535788"
+invoker_members      = ["user:me@example.com"]

@@ -1,0 +1,27 @@
+# 기본은 모든 출입을 막는다. 모델은 오프라인으로 읽으므로 바깥으로 나갈 일이 없다.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: llm-edu-rag
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]
+---
+# 같은 네임스페이스 안에서 검색 포트로 들어오는 요청만 허용한다.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-search-from-namespace
+  namespace: llm-edu-rag
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: search
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - port: 8765
+          protocol: TCP
