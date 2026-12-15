@@ -12,6 +12,31 @@
 
 Dependabot은 uv, Gradle, GitHub Actions, Docker 베이스 이미지 업데이트를 생태계별 PR 하나로 묶어 매주 연다. 메이저 버전과 Python 런타임 버전은 호환성을 직접 확인하고 올리기 위해 자동 PR에서 뺐다. 처음 켰을 때 PR 14개가 한꺼번에 열려 검토가 어려웠고, Python 3.15 이미지 PR은 테스트가 실패해서 이렇게 정했다. 워크플로에 쓰는 외부 Action은 태그가 바뀌어도 영향을 받지 않도록 커밋 SHA로 고정했다.
 
+## 배포 이미지 서명과 출처 증명
+
+`main`에 들어온 커밋이 테스트를 통과하면 `tests` 워크플로가 이미지를 `ghcr.io/chuseoyoung/llm-edu-rag`에 올리고, 같은 job에서 다음을 붙인다.
+
+- **서명**: cosign 키리스 서명. 서명 키를 따로 보관하지 않고, GitHub Actions의 OIDC 토큰으로 Sigstore에서 짧게 쓰는 인증서를 받아 서명한다. 서명 기록은 공개 투명성 로그(Rekor)에 남는다.
+- **SBOM**: Trivy로 만든 CycloneDX SBOM을 cosign attestation으로 이미지에 붙인다.
+- **빌드 출처**: GitHub 아티팩트 증명으로 어느 저장소, 워크플로, 커밋에서 빌드했는지(SLSA provenance)를 남긴다.
+
+서명과 증명은 태그가 아니라 이미지 digest에 붙인다. `latest` 태그가 다른 이미지로 바뀌어도 검증 결과가 따라 바뀌지 않게 하기 위해서다. 올린 직후 같은 job에서 서명과 SBOM을 직접 검증해 보고, 실패하면 job이 실패한다.
+
+받은 이미지는 다음처럼 확인할 수 있다.
+
+```sh
+IMAGE=ghcr.io/chuseoyoung/llm-edu-rag:latest
+IDENTITY=https://github.com/CHUSEOYOUNG/llm-edu-rag/.github/workflows/tests.yml@refs/heads/main
+ISSUER=https://token.actions.githubusercontent.com
+
+cosign verify "$IMAGE" --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER"
+cosign verify-attestation "$IMAGE" --type cyclonedx \
+  --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER"
+gh attestation verify "oci://$IMAGE" --repo CHUSEOYOUNG/llm-edu-rag
+```
+
+다른 브랜치, 다른 저장소, 사람이 직접 올린 이미지는 인증서의 워크플로 정보가 달라서 검증에 실패한다.
+
 ## 결과를 다루는 방법
 
 1. 취약 버전이 나오면 먼저 고친 버전으로 올린다. 직접 쓰지 않는 하위 의존성은 `uv lock --upgrade-package <이름>`으로 올리고 전체 테스트를 다시 돌린다.

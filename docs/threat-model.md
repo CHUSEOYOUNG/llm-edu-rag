@@ -53,7 +53,7 @@ Claude Desktop 등 MCP 클라이언트 ──stdio──▶ MCP 서버 ──HTT
 | 질문이 외부로 나가기 | 답변 생성 | 기본 실행은 로컬 모델만 쓴다. Ollama 주소는 루프백으로 고정했고, OpenAI 호출은 명시적으로 켰을 때만 정해진 주소로 보낸다. | `test_default_never_generates_even_with_credentials`, `test_adapter_sends_only_to_fixed_loopback_endpoint`, `test_http_adapter_sends_only_to_fixed_api_endpoint` |
 | 인덱스 파일 변조 | `data/processed` | 청크와 임베딩 파일의 SHA-256을 설정값과 비교하고, 다르면 모델을 불러오기 전에 멈춘다. | `test_changed_index_fails_before_model_loading` |
 | 서버가 뚫렸을 때 피해 확대 | 컨테이너 | non-root 사용자(UID 10001)로 실행한다. Compose에서 루트 파일시스템 읽기 전용, 모든 capability 제거, `no-new-privileges`, 데이터·모델 볼륨 읽기 전용, 포트는 `127.0.0.1`에만 연다. 모델은 오프라인 모드로 실행해 실행 중 다운로드하지 않는다. | `Dockerfile`, `compose.yaml` |
-| 취약하거나 변조된 의존성 | 패키지, 이미지, Actions | 잠금 파일로 버전을 고정한다. CI에서 의존성·이미지 취약점과 정적 분석을 검사하고, 외부 Action은 커밋 SHA로 고정한다. | [보안 점검](security-checks.md) |
+| 취약하거나 변조된 의존성 | 패키지, 이미지, Actions | 잠금 파일로 버전을 고정한다. CI에서 의존성·이미지 취약점과 정적 분석을 검사하고, 외부 Action은 커밋 SHA로 고정한다. 배포 이미지는 키리스 서명, SBOM, 빌드 출처 증명을 digest에 붙인다. | [보안 점검](security-checks.md) |
 | MCP 도구로 의도하지 않은 작업 실행 | MCP 클라이언트 | 도구 세 개 모두 검색·조회만 하는 읽기 전용이고, 입력 길이와 범위를 스키마로 제한한다. 기본 연결은 stdio이고 HTTP 모드도 기본 주소는 `127.0.0.1`이다. | `tests/test_mcp_server.py` |
 
 ## 남은 위험
