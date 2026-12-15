@@ -39,6 +39,8 @@ SCHOOL_LEVELS = {
     "high": ("(고)", "고등학교"),
 }
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", "testserver"}
+# 배포 환경의 도메인은 코드에 넣지 않고 쉼표로 구분한 환경 변수로 추가한다.
+ALLOWED_HOSTS_ENV = "EDU_RAG_ALLOWED_HOSTS"
 STRONG_CANDIDATE_THRESHOLD = 0.61
 LOCAL_INFORMATION = re.compile(
     r"(?:우리\s*학교|이\s*학교|재학\s*중인\s*학교).{0,30}"
@@ -676,6 +678,11 @@ class SearchService:
         }
 
 
+def allowed_hosts():
+    extra = os.environ.get(ALLOWED_HOSTS_ENV, "")
+    return ALLOWED_HOSTS | {host.strip().lower() for host in extra.split(",") if host.strip()}
+
+
 def request_host(request):
     return request.headers.get("host", "").split(":", 1)[0].lower()
 
@@ -717,15 +724,19 @@ def create_app(service=None):
         redoc_url=None,
     )
 
+    hosts = allowed_hosts()
+
     @api.middleware("http")
     async def local_security(request, call_next):
         host = request_host(request)
-        if host not in ALLOWED_HOSTS:
+        if host not in hosts:
             response = JSONResponse(
                 status_code=403, content={"error": "안내된 주소로 다시 접속해 주세요."})
             return add_security_headers(response)
         origin = request.headers.get("origin")
-        if origin is not None and origin != f"http://{request.headers.get('host', '')}":
+        # TLS를 끝내는 프록시 뒤에서는 브라우저 Origin이 https://로 온다.
+        own_origins = {f"{scheme}://{request.headers.get('host', '')}" for scheme in ("http", "https")}
+        if origin is not None and origin not in own_origins:
             response = JSONResponse(
                 status_code=403, content={"error": "다른 사이트에서의 요청은 허용하지 않습니다."})
             return add_security_headers(response)

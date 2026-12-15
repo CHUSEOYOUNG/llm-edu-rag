@@ -9,6 +9,7 @@
 | 컨테이너 이미지 | Trivy | 배포용 CPU 이미지(OS 패키지 + Python 라이브러리) | 고칠 버전이 있는 HIGH·CRITICAL |
 | 코드 정적 분석 | Semgrep (python, java, javascript, secrets 규칙) | 저장소 전체 | 실패시키지 않고 Security 탭에 올린 뒤 확인 |
 | SBOM | Trivy (CycloneDX) | 소스 잠금 파일, 컨테이너 이미지 | - (실행마다 결과물로 보관) |
+| 인프라 코드 | `terraform fmt`·`validate`, kubeconform, Checkov | `infra/terraform`, `deploy/k8s` | 형식·스키마 오류, Checkov 실패 항목 (예외는 `checkov:skip`에 사유 기록) |
 
 Dependabot은 uv, Gradle, GitHub Actions, Docker 베이스 이미지 업데이트를 생태계별 PR 하나로 묶어 매주 연다. 메이저 버전과 Python 런타임 버전은 호환성을 직접 확인하고 올리기 위해 자동 PR에서 뺐다. 처음 켰을 때 PR 14개가 한꺼번에 열려 검토가 어려웠고, Python 3.15 이미지 PR은 테스트가 실패해서 이렇게 정했다. 워크플로에 쓰는 외부 Action은 태그가 바뀌어도 영향을 받지 않도록 커밋 SHA로 고정했다.
 

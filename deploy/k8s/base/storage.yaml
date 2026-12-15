@@ -1,0 +1,61 @@
+# 인덱스·원문 PDF와 임베딩 모델은 노드의 디렉터리를 읽기 전용으로 붙인다.
+# restricted 정책은 Pod의 hostPath를 막으므로 PersistentVolume을 거친다.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: llm-edu-rag-data
+spec:
+  capacity:
+    storage: 5Gi
+  accessModes: ["ReadOnlyMany"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef:
+    namespace: llm-edu-rag
+    name: data
+  hostPath:
+    path: /mnt/llm-edu-rag/data
+    type: Directory
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: llm-edu-rag-models
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes: ["ReadOnlyMany"]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef:
+    namespace: llm-edu-rag
+    name: models
+  hostPath:
+    path: /mnt/llm-edu-rag/huggingface
+    type: Directory
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data
+  namespace: llm-edu-rag
+spec:
+  accessModes: ["ReadOnlyMany"]
+  storageClassName: ""
+  volumeName: llm-edu-rag-data
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: models
+  namespace: llm-edu-rag
+spec:
+  accessModes: ["ReadOnlyMany"]
+  storageClassName: ""
+  volumeName: llm-edu-rag-models
+  resources:
+    requests:
+      storage: 10Gi

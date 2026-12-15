@@ -1,0 +1,16 @@
+# 로컬 kind 클러스터용. 맥(arm64)에서는 GHCR의 amd64 이미지를 그대로 못 쓰므로 로컬에서 빌드한 이미지를 넣는다.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+patches:
+  - target:
+      kind: Deployment
+      name: search
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/image
+        value: llm-edu-rag:local
+      - op: replace
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never

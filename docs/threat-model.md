@@ -68,6 +68,14 @@ Claude Desktop 등 MCP 클라이언트 ──stdio──▶ MCP 서버 ──HTT
 - **MCP 요청 제한 기준**: 요청 제한은 연결한 주소 기준이다. 프록시 뒤에서 운영하면 신뢰할 프록시의 전달 헤더만 받아 실제 클라이언트 주소로 세도록 설정해야 하고, 토큰은 하나를 공유하므로 사용자별 권한 구분은 없다.
 - **공개 배포 시 설정**: Host 허용 목록, TLS, CORS 허용 주소를 실제 도메인에 맞게 바꿔야 한다.
 
+## 배포 구성
+
+외부 배포는 아직 하지 않았지만, 배포할 때의 구성을 코드로 만들고 CI에서 검사한다. 자세한 내용은 [배포 구성](../infra/README.md)에 있다.
+
+- **GCP (Terraform)**: Cloud Run은 IAM 인증을 통과한 호출만 받고 `allUsers` 공개는 변수 검증에서 막는다. GitHub Actions는 키 파일 없이 OIDC로 배포 계정을 빌리며, 이 저장소 main 브랜치 토큰만 받는다. 실행 계정은 데이터 버킷 읽기만 갖고, 이미지는 서명된 digest로만 지정한다.
+- **Kubernetes**: Pod Security `restricted`, 읽기 전용 파일시스템, 모든 capability 제거, 서비스 계정 토큰 미부착, 기본 차단 NetworkPolicy를 적용한다. kind 클러스터에서 `check.sh`로 실제로 막히는지 확인한다.
+- 배포 환경 도메인은 `EDU_RAG_ALLOWED_HOSTS`로만 추가한다. TLS를 끝내는 프록시 뒤에서는 같은 호스트의 `https://` Origin도 받는다.
+
 ## 갱신 기준
 
 새 API, 새 외부 연동, 저장하는 데이터의 종류가 바뀌면 이 문서를 함께 고친다. 의존성과 이미지는 [보안 점검](security-checks.md)의 CI가 매주 다시 검사한다.

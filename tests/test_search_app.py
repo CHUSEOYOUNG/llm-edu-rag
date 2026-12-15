@@ -1,5 +1,6 @@
 from html.parser import HTMLParser
 import json
+import os
 from pathlib import Path
 import sys
 import re
@@ -532,6 +533,19 @@ class SearchHttpTests(unittest.TestCase):
         for headers in ({"Host": "evil.example"}, {"Origin": "https://evil.example"}):
             with self.subTest(headers=headers):
                 self.assertEqual(self.request("GET", "/api/info", headers=headers)[0], 403)
+
+    def test_deployment_host_is_allowed_only_when_configured(self):
+        info = {"Host": "search.example.run.app"}
+        same_origin = {**info, "Origin": "https://search.example.run.app"}
+        with patch.dict(os.environ, {"EDU_RAG_ALLOWED_HOSTS": " search.example.run.app ,"}):
+            with TestClient(create_app(self.service)) as client:
+                self.assertEqual(client.get("/api/info", headers=info).status_code, 200)
+                self.assertEqual(client.get("/api/info", headers=same_origin).status_code, 200)
+                for headers in ({"Host": "evil.example"},
+                                {**info, "Origin": "https://evil.example"}):
+                    with self.subTest(headers=headers):
+                        self.assertEqual(client.get("/api/info", headers=headers).status_code, 403)
+        self.assertEqual(self.request("GET", "/api/info", headers=info)[0], 403)
 
     def test_invalid_json_content_type_and_large_body_are_rejected(self):
         cases = [("not-json", {"Content-Type": "application/json"}, 400),

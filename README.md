@@ -254,7 +254,7 @@ uv run python eval/build_gold_v2.py
 uv run python eval/validate_gold_v2.py
 ```
 
-현재 Python 테스트는 182개, 화면 JavaScript 테스트는 12개다. GitHub Actions에서는 Python·JavaScript·Spring 테스트와 CPU용 Docker 이미지 빌드를 확인한다.
+현재 Python 테스트는 183개, 화면 JavaScript 테스트는 12개다. GitHub Actions에서는 Python·JavaScript·Spring 테스트와 CPU용 Docker 이미지 빌드를 확인한다.
 
 별도 `security` 워크플로는 Python·Java 의존성과 컨테이너 이미지의 알려진 취약점, SBOM 생성, Semgrep 정적 분석을 확인한다. 실패 기준과 조치 기록은 [보안 점검](docs/security-checks.md)에 정리했다.
 

@@ -149,3 +149,59 @@ jobs:
         with:
           sarif_file: semgrep.sarif
           category: semgrep
+
+  infrastructure-as-code:
+    name: IaC 검사 (Terraform · Kubernetes)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_wrapper: false
+
+      # 실제 GCP에는 접속하지 않고 문법, 형식, 프로바이더 스키마만 확인한다.
+      - name: Validate Terraform
+        working-directory: infra/terraform
+        run: |
+          terraform fmt -check -recursive -diff
+          terraform init -backend=false -input=false
+          terraform validate
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Validate Kubernetes manifests
+        run: |
+          go install github.com/yannh/kubeconform/cmd/kubeconform@v0.8.0
+          for overlay in deploy/k8s/base deploy/k8s/kind; do
+            echo "== $overlay"
+            kubectl kustomize "$overlay" | "$(go env GOPATH)/bin/kubeconform" -strict -summary -
+          done
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+
+      # 예외는 코드 안의 checkov:skip 주석에 사유와 함께 남긴다.
+      - name: Run Checkov
+        run: >-
+          uvx --from checkov==3.4.15 checkov
+          --directory infra/terraform --directory deploy/k8s/base
+          --framework terraform kubernetes --skip-download --compact
+          --output cli --output sarif --output-file-path console,checkov.sarif
+
+      - name: Upload Checkov results to code scanning
+        if: always() && hashFiles('checkov.sarif') != ''
+        uses: github/codeql-action/upload-sarif@faf3e3d1797bc5b1e86869552ce4a683cbc8d678 # v4.39.7
+        with:
+          sarif_file: checkov.sarif
+          category: checkov
