@@ -73,7 +73,7 @@ Claude Desktop 등 MCP 클라이언트 ──stdio──▶ MCP 서버 ──HTT
 외부 배포는 아직 하지 않았지만, 배포할 때의 구성을 코드로 만들고 CI에서 검사한다. 자세한 내용은 [배포 구성](../infra/README.md)에 있다.
 
 - **GCP (Terraform)**: Cloud Run은 IAM 인증을 통과한 호출만 받고 `allUsers` 공개는 변수 검증에서 막는다. GitHub Actions는 키 파일 없이 OIDC로 배포 계정을 빌리며, 이 저장소 main 브랜치 토큰만 받는다. 실행 계정은 데이터 버킷 읽기만 갖고, 이미지는 서명된 digest로만 지정한다.
-- **Kubernetes**: Pod Security `restricted`, 읽기 전용 파일시스템, 모든 capability 제거, 서비스 계정 토큰 미부착, 기본 차단 NetworkPolicy를 적용한다. kind 클러스터에서 `check.sh`로 실제로 막히는지 확인한다.
+- **Kubernetes**: Pod Security `restricted`, 읽기 전용 파일시스템, 모든 capability 제거, 서비스 계정 토큰 미부착, 기본 차단 NetworkPolicy를 적용한다. kind 클러스터에서 `check.sh`로 실제로 막히는지 확인했다 (2026-12-15, 6개 항목 통과).
 - 배포 환경 도메인은 `EDU_RAG_ALLOWED_HOSTS`로만 추가한다. TLS를 끝내는 프록시 뒤에서는 같은 호스트의 `https://` Origin도 받는다.
 
 ## 갱신 기준
