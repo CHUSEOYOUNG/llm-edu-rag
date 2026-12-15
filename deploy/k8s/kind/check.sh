@@ -30,7 +30,7 @@ else
 fi
 
 # 2. 루트 파일시스템이 읽기 전용인지
-out="$(in_search sh -c 'touch /app/written 2>&1 && echo WRITABLE')"
+out="$(in_search sh -c 'touch /app/written 2>&1 && echo WRITABLE' 2>/dev/null)"
 if grep -qi "read-only file system" <<< "$out"; then
   pass "컨테이너 파일시스템은 읽기 전용이다"
 else
