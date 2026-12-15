@@ -7,13 +7,19 @@ separate processes and the API's validation and security rules still apply.
 Run the search server first, then:
 
     uv run python src/mcp_server.py                      # stdio (Claude Desktop/Code etc.)
-    uv run python src/mcp_server.py --transport streamable-http --port 8000
+    EDU_RAG_MCP_TOKEN=... uv run python src/mcp_server.py --transport streamable-http --port 8000
+
+The HTTP transport always requires a bearer token and limits requests per client.
 """
 
 from __future__ import annotations
 
 import argparse
+from collections import deque
+import hmac
+import json
 import os
+import time
 from typing import Annotated, Any, Literal
 from urllib.parse import urljoin
 
@@ -27,6 +33,10 @@ DEFAULT_API_URL = "http://127.0.0.1:8765"
 SEARCH_TIMEOUT_SECONDS = 30.0
 # Local CPU generation can take minutes; the API already queues concurrent requests.
 ANSWER_TIMEOUT_SECONDS = 300.0
+TOKEN_ENV = "EDU_RAG_MCP_TOKEN"
+MIN_TOKEN_LENGTH = 32
+DEFAULT_RATE_LIMIT_PER_MINUTE = 60
+MAX_TRACKED_CLIENTS = 10_000
 
 SchoolLevel = Literal["all", "elementary", "middle", "high"]
 Question = Annotated[str, Field(min_length=1, max_length=4000,
@@ -257,21 +267,107 @@ def create_server(api_url: str | None = None,
     return server
 
 
+class HttpGuard:
+    """ASGI middleware for the HTTP transport: bearer token check and per-client rate limit.
+
+    The rate limit runs first so that repeated wrong tokens are slowed down as well.
+    Clients are keyed by the connection address; behind a proxy, run uvicorn with
+    trusted forwarded headers so that the real client address is used.
+    """
+
+    def __init__(self, app, token: str, limit_per_minute: int = DEFAULT_RATE_LIMIT_PER_MINUTE,
+                 clock=time.monotonic):
+        if len(token) < MIN_TOKEN_LENGTH:
+            raise ValueError(f"인증 토큰은 {MIN_TOKEN_LENGTH}자 이상이어야 합니다.")
+        if limit_per_minute < 1:
+            raise ValueError("분당 요청 제한은 1 이상이어야 합니다.")
+        self.app = app
+        self._token = token.encode()
+        self.limit = limit_per_minute
+        self.clock = clock
+        self.requests: dict[str, deque[float]] = {}
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        retry_after = self._take(scope)
+        if retry_after is not None:
+            await self._reject(send, 429, "요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
+                               [(b"retry-after", str(retry_after).encode())])
+            return
+        if not self._authorized(scope):
+            await self._reject(send, 401, "인증 토큰이 없거나 올바르지 않습니다.",
+                               [(b"www-authenticate", b"Bearer")])
+            return
+        await self.app(scope, receive, send)
+
+    def _authorized(self, scope) -> bool:
+        values = [value for name, value in scope["headers"] if name == b"authorization"]
+        if len(values) != 1:
+            return False
+        scheme, _, credential = values[0].partition(b" ")
+        return scheme.lower() == b"bearer" and hmac.compare_digest(credential.strip(), self._token)
+
+    def _take(self, scope) -> int | None:
+        """Record a request; return seconds to wait if the client is over its limit."""
+        now = self.clock()
+        client = (scope.get("client") or ("unknown", 0))[0]
+        window = self.requests.get(client)
+        if window is None:
+            if len(self.requests) >= MAX_TRACKED_CLIENTS:
+                self._forget_idle(now)
+            window = self.requests.setdefault(client, deque())
+        while window and now - window[0] >= 60:
+            window.popleft()
+        if len(window) >= self.limit:
+            return max(1, int(60 - (now - window[0])) + 1)
+        window.append(now)
+        return None
+
+    def _forget_idle(self, now: float) -> None:
+        for client in [key for key, window in self.requests.items()
+                       if not window or now - window[-1] >= 60]:
+            del self.requests[client]
+
+    @staticmethod
+    async def _reject(send, status: int, message: str, headers: list[tuple[bytes, bytes]]):
+        body = json.dumps({"error": message}, ensure_ascii=False).encode()
+        await send({"type": "http.response.start", "status": status,
+                    "headers": [(b"content-type", b"application/json; charset=utf-8"),
+                                (b"content-length", str(len(body)).encode()), *headers]})
+        await send({"type": "http.response.body", "body": body})
+
+
+def create_http_app(server: MCPServer, token: str, *, host: str = "127.0.0.1",
+                    limit_per_minute: int = DEFAULT_RATE_LIMIT_PER_MINUTE, clock=time.monotonic):
+    """Streamable HTTP app wrapped with the bearer token and rate limit guard."""
+    return HttpGuard(server.streamable_http_app(host=host), token, limit_per_minute, clock)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--transport", choices=("stdio", "streamable-http"), default="stdio")
     parser.add_argument("--api-url", default=os.environ.get("EDU_RAG_API_URL", DEFAULT_API_URL),
                         help="검색 서버 주소 (기본값: %(default)s)")
-    parser.add_argument("--host", default="127.0.0.1",
-                        help="streamable-http로 열 주소. 외부에 열 때는 인증을 먼저 붙인다")
+    parser.add_argument("--host", default="127.0.0.1", help="streamable-http로 열 주소")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--rate-limit", type=int, default=DEFAULT_RATE_LIMIT_PER_MINUTE,
+                        help="클라이언트별 분당 요청 수 (기본값: %(default)s)")
     args = parser.parse_args()
     server = create_server(args.api_url)
     if args.transport == "stdio":
         server.run()
-    else:
-        server.run("streamable-http", host=args.host, port=args.port)
+        return
+    token = os.environ.get(TOKEN_ENV, "")
+    if len(token) < MIN_TOKEN_LENGTH:
+        parser.error(f"streamable-http는 {TOKEN_ENV} 환경 변수에 {MIN_TOKEN_LENGTH}자 이상 토큰이 필요합니다. "
+                     "예: python -c 'import secrets; print(secrets.token_urlsafe(32))'")
+    import uvicorn
+
+    app = create_http_app(server, token, host=args.host, limit_per_minute=args.rate_limit)
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":
