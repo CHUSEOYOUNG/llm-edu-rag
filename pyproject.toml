@@ -18,8 +18,11 @@ dependencies = [
 ]
 
 [dependency-groups]
+# MCP 서버(src/mcp_server.py)는 에이전트 쪽에서 실행하므로 dev 그룹에 둔다.
+# Docker 이미지는 --no-dev로 만들어 검색 서버에는 포함되지 않는다.
 dev = [
     "httpx2>=0.1.0",
+    "mcp>=2.3,<3",
     "pyyaml>=6.0.3",
 ]
 
