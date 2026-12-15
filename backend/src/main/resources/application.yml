@@ -13,6 +13,8 @@ spring:
     enabled: true
 
 server:
+  # 기본은 이 PC에서만 접속 가능하게 둔다. 배포 환경에서는 SERVER_ADDRESS로 바꾼다.
+  address: ${SERVER_ADDRESS:127.0.0.1}
   port: ${SERVER_PORT:8080}
 
 management:
