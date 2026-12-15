@@ -6,6 +6,7 @@
 |---|---|---|---|
 | Python 의존성 | pip-audit (PyPI 취약점 DB) | `uv.lock`에 고정된 전체 의존성 | 알려진 취약 버전이 하나라도 있으면 실패 |
 | Java 의존성 | Trivy | Gradle 해석 결과(검사 직전에 잠금 파일로 생성) | 고칠 버전이 있는 HIGH·CRITICAL |
+| Gradle wrapper | gradle/actions wrapper-validation | `backend/gradle/wrapper/gradle-wrapper.jar` | Gradle 공식 배포본의 체크섬과 다르면 실패 |
 | 컨테이너 이미지 | Trivy | 배포용 CPU 이미지(OS 패키지 + Python 라이브러리) | 고칠 버전이 있는 HIGH·CRITICAL |
 | 코드 정적 분석 | Semgrep (python, java, javascript, secrets 규칙) | 저장소 전체 | 실패시키지 않고 Security 탭에 올린 뒤 확인 |
 | SBOM | Trivy (CycloneDX) | 소스 잠금 파일, 컨테이너 이미지 | - (실행마다 결과물로 보관) |
