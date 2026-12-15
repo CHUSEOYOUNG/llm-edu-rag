@@ -42,6 +42,10 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
 
+      # gradlew가 실행하는 wrapper jar가 Gradle 공식 배포본과 같은지 체크섬으로 확인한다.
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
       - name: Set up Java
         uses: actions/setup-java@v5
         with:
