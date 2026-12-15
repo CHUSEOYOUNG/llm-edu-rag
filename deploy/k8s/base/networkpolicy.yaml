@@ -25,3 +25,23 @@ spec:
       ports:
         - port: 8765
           protocol: TCP
+---
+# 검색 서버를 부르는 클라이언트 Pod(라벨로 지정)만 검색 포트로 나갈 수 있다.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-clients-to-search
+  namespace: llm-edu-rag
+spec:
+  podSelector:
+    matchLabels:
+      llm-edu-rag/client: "true"
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: search
+      ports:
+        - port: 8765
+          protocol: TCP

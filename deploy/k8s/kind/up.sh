@@ -8,6 +8,15 @@ CTX="kind-$CLUSTER"
 for tool in docker kind kubectl; do
   command -v "$tool" > /dev/null || { echo "$tool이 필요해요: brew install $tool"; exit 1; }
 done
+docker info > /dev/null 2>&1 || { echo "Docker 엔진이 꺼져 있어요. Docker Desktop을 켜거나 'colima start --cpu 4 --memory 8'을 실행하세요."; exit 1; }
+# Dockerfile이 RUN --mount를 쓰므로 BuildKit(buildx)이 있어야 한다.
+if ! docker buildx version > /dev/null 2>&1; then
+  echo "docker buildx가 없어요. Colima를 쓴다면 다음을 실행하세요."
+  echo '  brew install docker-buildx'
+  echo '  mkdir -p ~/.docker/cli-plugins'
+  echo '  ln -sfn "$(brew --prefix)/opt/docker-buildx/bin/docker-buildx" ~/.docker/cli-plugins/docker-buildx'
+  exit 1
+fi
 HF_DIR="${HF_HOME:-$HOME/.cache/huggingface}"
 [ -f data/processed/chunks.jsonl ] || { echo "data/processed에 인덱스가 없어요."; exit 1; }
 [ -d "$HF_DIR" ] || { echo "$HF_DIR에 임베딩 모델이 없어요."; exit 1; }
@@ -30,7 +39,7 @@ YAML
   kind create cluster --name "$CLUSTER" --config "$config"
 fi
 
-docker build --tag llm-edu-rag:local .
+docker buildx build --load --tag llm-edu-rag:local .
 kind load docker-image llm-edu-rag:local --name "$CLUSTER"
 kubectl --context "$CTX" apply -k deploy/k8s/kind
 kubectl --context "$CTX" -n llm-edu-rag rollout status deploy/search --timeout=15m

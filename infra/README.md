@@ -41,13 +41,13 @@ Checkov 예외는 두 개이고 사유는 코드의 `checkov:skip` 주석에 있
 - 네임스페이스에 Pod Security `restricted`를 강제한다.
 - UID 10001로 실행하고, 루트 파일시스템 읽기 전용, capability 전체 제거, seccomp `RuntimeDefault`를 적용한다.
 - 서비스 계정 토큰을 붙이지 않는다.
-- NetworkPolicy로 모든 출입을 막고, 같은 네임스페이스에서 검색 포트로 오는 요청만 허용한다.
+- NetworkPolicy로 모든 출입을 막는다. 검색 서버는 같은 네임스페이스에서 오는 요청만 받고, `llm-edu-rag/client: "true"` 라벨이 붙은 Pod만 검색 포트로 나갈 수 있다.
 - 인덱스와 모델은 읽기 전용으로 붙이고, 쓰기는 크기를 제한한 `/tmp`에서만 한다.
 - 검색 서버는 `localhost` Host 헤더만 받으므로 상태 확인 요청에도 같은 헤더를 붙인다.
 
 ### 로컬 kind에서 실행
 
-Docker, kind, kubectl이 필요하다 (`brew install kind kubectl`). 맥(arm64)에서는 GHCR의 amd64 이미지를 쓰지 않고 로컬에서 빌드한 이미지를 넣는다.
+Docker(또는 Colima)와 buildx, kind, kubectl이 필요하다 (`brew install kind kubectl`, Colima를 쓰면 `brew install docker-buildx`도). 맥(arm64)에서는 GHCR의 amd64 이미지를 쓰지 않고 로컬에서 빌드한 이미지를 넣는다.
 
 ```sh
 deploy/k8s/kind/up.sh       # 클러스터 생성, 이미지 빌드, 배포
@@ -56,13 +56,13 @@ kubectl --context kind-llm-edu-rag -n llm-edu-rag port-forward svc/search 18765:
 kind delete cluster --name llm-edu-rag   # 정리
 ```
 
-`check.sh`는 다음을 직접 시도해서 막히는지 본다.
+`check.sh`는 다음을 직접 시도해서 막히는지 본다. 명령이 실패했다는 사실만으로 통과시키지 않고 출력 내용으로 판정하며, 검색 서버가 준비되지 않았으면 아무것도 판정하지 않고 멈춘다.
 
 1. 특권 컨테이너 생성이 Pod Security에 거부되는가
 2. 컨테이너 파일시스템에 쓸 수 없는가
 3. root가 아닌 UID로 도는가
-4. 컨테이너에서 외부로 나가는 연결이 막혔는가
-5. 다른 네임스페이스에서 검색 서버로 접속할 수 없는가
-6. 서비스 계정 토큰이 없는가
+4. 서비스 계정 토큰이 없는가
+5. 컨테이너에서 외부로 나가는 연결이 막혔는가
+6. 같은 네임스페이스의 클라이언트는 접속되고, 다른 네임스페이스에서는 막히는가 (같은 네임스페이스 접속이 되어야 '막힘'이 서버가 꺼진 탓이 아님을 알 수 있다)
 
-NetworkPolicy는 클러스터의 네트워크 플러그인이 지원해야 동작한다. 4·5번이 실패하면 정책이 적용되지 않은 클러스터라는 뜻이다.
+NetworkPolicy는 클러스터의 네트워크 플러그인이 지원해야 동작한다. 5·6번이 실패하면 정책이 적용되지 않은 클러스터라는 뜻이다.
