@@ -83,6 +83,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+      # 키 없이 서명하기 위해 GitHub OIDC 토큰으로 Sigstore 인증서를 받는다.
+      id-token: write
+      attestations: write
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
@@ -93,8 +96,58 @@ jobs:
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
 
       - name: Build and push CPU runtime image
+        id: push
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           docker build --tag "$image:${GITHUB_SHA::12}" --tag "$image:latest" .
           docker push "$image:${GITHUB_SHA::12}"
           docker push "$image:latest"
+          # 태그는 나중에 바뀔 수 있으므로 서명과 증명은 레지스트리 digest에 붙인다.
+          repo_digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$image:${GITHUB_SHA::12}")
+          {
+            echo "image=$image"
+            echo "tag=$image:${GITHUB_SHA::12}"
+            echo "digest=${repo_digest#*@}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign image
+        env:
+          IMAGE_REF: ${{ steps.push.outputs.image }}@${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "$IMAGE_REF"
+
+      - name: Generate image SBOM
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ steps.push.outputs.tag }}
+          format: cyclonedx
+          output: sbom.cdx.json
+
+      - name: Attach SBOM to image
+        env:
+          IMAGE_REF: ${{ steps.push.outputs.image }}@${{ steps.push.outputs.digest }}
+        run: cosign attest --yes --type cyclonedx --predicate sbom.cdx.json "$IMAGE_REF"
+
+      # 방금 붙인 서명과 SBOM을 외부 사용자와 같은 방법으로 검증해 본다.
+      - name: Verify signature and SBOM
+        env:
+          IMAGE_REF: ${{ steps.push.outputs.image }}@${{ steps.push.outputs.digest }}
+        run: |
+          identity="${GITHUB_SERVER_URL}/${GITHUB_WORKFLOW_REF}"
+          issuer="https://token.actions.githubusercontent.com"
+          cosign verify "$IMAGE_REF" --certificate-identity "$identity" \
+            --certificate-oidc-issuer "$issuer" > /dev/null
+          cosign verify-attestation "$IMAGE_REF" --type cyclonedx \
+            --certificate-identity "$identity" --certificate-oidc-issuer "$issuer" > /dev/null
+
+      - name: Record build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          # 저장 기록(storage record)은 조직 소유 저장소에서만 만들 수 있다.
+          create-storage-record: false
